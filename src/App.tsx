@@ -1,50 +1,74 @@
 import { useEffect, useState } from "react";
-import SignupForm from "./SignupForm";
-
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "./lib/firebase";
+import SignupForm from "./SignupForm";
 import ProfilePanel from "./ProfilePanel";
+import Product from "./Product";
+import Catalog from "./Catalog";
+import ListingForm from "./ListingForm";
+import "./market.css";
 
-function App() {
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const [user, setUser] = useState<User | null | undefined>(undefined);
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
-
-  async function checkHealth() {
-    setLoading(true);
-    setMessage("");
-
+function Marketplace({ user }: { user: User | null }) {
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [route, setRoute] = useState(location.hash.slice(1));
+  const [sample, setSample] = useState("");
+  useEffect(() => {
+    const navigate = () => setRoute(location.hash.slice(1));
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  const id = /^item\/(\d+)$/.exec(route)?.[1];
+  async function checkSample() {
     try {
-      const response = await fetch(
-        "https://hackathon-backend-837697756080.us-central1.run.app/sample",
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
-      setMessage(data.message);
+      const base =
+        import.meta.env.VITE_API_BASE_URL ??
+        "https://hackathon-backend-837697756080.us-central1.run.app";
+      const res = await fetch(base + "/sample");
+      if (!res.ok) throw new Error();
+      setSample((await res.json()).message);
     } catch {
-      setMessage("接続できませんでした");
-    } finally {
-      setLoading(false);
+      setSample("接続できませんでした");
     }
   }
-
   return (
-    <main>
-      <h1>ハッカソン接続テスト</h1>
-      {user === undefined ? <p>ログイン状態を確認中…</p> :
-        user ? <ProfilePanel key={user.uid} user={user} /> : <SignupForm />}
-      <button onClick={checkHealth} disabled={loading}>
-        {loading ? "取得中…" : "DBのデータを取得"}
-      </button>
-      <p role="status">{message}</p>
+    <main className="market">
+      <header>
+        <h1>フリマ</h1>
+        <nav>
+          <a href="#items">商品一覧</a>
+          <a href="#sell">出品する</a>
+        </nav>
+      </header>
+      {user ? (
+        <ProfilePanel user={user} onProfile={setProfileId} />
+      ) : (
+        <SignupForm />
+      )}
+      {id ? (
+        <Product key={id} id={id} user={user} profileId={profileId} />
+      ) : route === "sell" ? (
+        user && profileId ? (
+          <ListingForm user={user} />
+        ) : (
+          <p>出品にはログインとプロフィール登録が必要です。</p>
+        )
+      ) : (
+        <Catalog user={user} />
+      )}
+      <details>
+        <summary>接続テスト</summary>
+        <button onClick={checkSample}>DBのデータを取得</button>
+        <p role="status">{sample}</p>
+      </details>
     </main>
   );
 }
-
-export default App;
+export default function App() {
+  const [user, setUser] = useState<User | null>();
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  return user === undefined ? (
+    <p>ログイン状態を確認中…</p>
+  ) : (
+    <Marketplace key={user?.uid ?? "anonymous"} user={user} />
+  );
+}
