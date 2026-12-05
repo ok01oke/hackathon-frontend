@@ -17,6 +17,31 @@ export default function ListingForm({ user }: { user: User }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState(pending?.title ?? "");
+  const [description, setDescription] = useState(pending?.description ?? "");
+  const [details, setDetails] = useState("");
+  const [draft, setDraft] = useState("");
+  const [draftError, setDraftError] = useState("");
+  const [generating, setGenerating] = useState(false);
+
+  async function generateDraft() {
+    setGenerating(true);
+    setDraftError("");
+    setDraft("");
+    try {
+      const result = await market<{ description: string }>(user, "/items/description-draft", {
+        method: "POST",
+        body: JSON.stringify({ title, details }),
+        signal: AbortSignal.timeout(35000),
+      });
+      setDraft(result.description);
+    } catch (err) {
+      setDraftError(err instanceof MarketError ? message(err) : "生成に失敗しました。再試行するか、説明を手入力してください。");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
@@ -60,11 +85,42 @@ export default function ListingForm({ user }: { user: User }) {
             name="title"
             required
             maxLength={100}
-            readOnly={!!pending}
-            defaultValue={pending?.title}
+            readOnly={!!pending || generating}
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setDraft("");
+              setDraftError("");
+            }}
           />
         </label>
         {fieldErrors.title && <p role="alert">{fieldErrors.title}</p>}
+        {!pending && (
+          <fieldset>
+            <legend>AIで説明文の下書きを作る（任意）</legend>
+            <label>
+              特徴メモ
+              <textarea rows={2} maxLength={1000} value={details} readOnly={generating}
+                onChange={(e) => {
+                  setDetails(e.target.value);
+                  setDraft("");
+                  setDraftError("");
+                }}
+              />
+            </label>
+            <button type="button" disabled={generating || busy || !title.trim() || !details.trim()} onClick={generateDraft}>
+              {generating ? "生成中…" : "下書きを生成"}
+            </button>
+            {draftError && <p role="alert">{draftError}</p>}
+            {draft && (
+              <div>
+                <p>下書き</p>
+                <p>{draft}</p>
+                <button type="button" onClick={() => { setDescription(draft); setDraft(""); }}>説明欄に反映</button>
+              </div>
+            )}
+          </fieldset>
+        )}
         <label>
           説明
           <textarea
@@ -72,7 +128,8 @@ export default function ListingForm({ user }: { user: User }) {
             required
             rows={4}
             readOnly={!!pending}
-            defaultValue={pending?.description}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
           />
         </label>
         {fieldErrors.description && (
