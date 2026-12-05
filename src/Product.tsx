@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
+import { Inbox, Thread } from "./DirectMessages";
 import { market, message, statusText, yen, type Detail } from "./lib/market";
 
 export default function Product({
@@ -92,6 +93,20 @@ export default function Product({
               </>
             ) : (
               <button onClick={() => setConfirm(true)}>購入確認へ</button>
+            ))}
+          {user &&
+            profileId &&
+            (profileId === item.seller.id ? (
+              <Inbox user={user} itemId={id} />
+            ) : (
+              <Thread
+                user={user}
+                viewer={profileId}
+                target={{
+                  item: id,
+                  available: item.viewer_status === "available",
+                }}
+              />
             ))}
         </>
       )}
