@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import SignupForm from "./SignupForm";
 import ProfilePanel from "./ProfilePanel";
+import { Inbox, Thread } from "./DirectMessages";
 import Product from "./Product";
 import Catalog from "./Catalog";
 import ListingForm from "./ListingForm";
@@ -18,6 +19,7 @@ function Marketplace({ user }: { user: User | null }) {
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
   const id = /^item\/(\d+)$/.exec(route)?.[1];
+  const threadId = /^dm\/(\d+)$/.exec(route)?.[1];
   async function checkSample() {
     try {
       const base =
@@ -37,6 +39,7 @@ function Marketplace({ user }: { user: User | null }) {
         <nav>
           <a href="#items">商品一覧</a>
           <a href="#sell">出品する</a>
+          <a href="#dm">DM一覧</a>
         </nav>
       </header>
       {user ? (
@@ -44,7 +47,22 @@ function Marketplace({ user }: { user: User | null }) {
       ) : (
         <SignupForm />
       )}
-      {id ? (
+      {route === "dm" || threadId ? (
+        user && profileId ? (
+          threadId ? (
+            <Thread
+              key={threadId}
+              user={user}
+              viewer={profileId}
+              target={{ conversation: threadId }}
+            />
+          ) : (
+            <Inbox user={user} />
+          )
+        ) : (
+          <p>DMにはログインとプロフィール登録が必要です。</p>
+        )
+      ) : id ? (
         <Product key={id} id={id} user={user} profileId={profileId} />
       ) : route === "sell" ? (
         user && profileId ? (
