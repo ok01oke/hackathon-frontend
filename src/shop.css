@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light;
+  background: #fffdf8;
+  color: #342923;
+}
+#root { display: block; width: 100%; border: 0; text-align: left; }
+.shop {
+  --paper: #fffdf8;
+  --ink: #342923;
+  --line: #e5d8ca;
+  --clay: #873f2c;
+  font: 16px/1.55 "Noto Sans JP", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+}
+.shop *, .shop *::before, .shop *::after { box-sizing: border-box; }
+.shop :focus-visible { outline: 2px solid #733c2b; outline-offset: 3px; }
+.shop a { color: #733c2b; }
+.shop h1, .shop h2 { font-family: inherit; color: inherit; }
+.shop button {
+  background: #fffaf4; color: #733c2b; border: 1px solid #a07866;
+  border-radius: 4px; min-height: 44px; font: inherit; font-size: 14px;
+}
+.shop button:hover { background: #f4e7dc; }
+.shop button:disabled { opacity: .55; cursor: default; }
+.shop input, .shop textarea { font: inherit; color: var(--ink); background: white; border: 1px solid #ac9f95; border-radius: 5px; }
+.shop .shop-header { display: block; border-bottom: 1px solid var(--line); }
+.shop-bar, .shop-main { max-width: 1200px; margin: auto; padding-inline: 24px; }
+.shop-bar { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.shop .shop-brand { display: flex; align-items: center; gap: 8px; font-size: 23px; font-weight: 700; letter-spacing: .08em; text-decoration: none; }
+.shop-bar nav { display: flex; gap: 16px; }
+.shop-bar nav a, .shop-bar nav button {
+  border: 0; padding: 11px 16px; margin: 0; background: transparent; color: var(--ink);
+  font-size: 14px; font-weight: 500; text-decoration: none; border-radius: 4px;
+}
+.shop-bar nav :is(a,button):hover { background: #f4eee6; }
+.shop-main { padding-block: 16px 32px; }
+.shop .item-detail, .shop .item-photo { margin: 0; }
+.shop .crumb { min-height: 44px; gap: 8px; margin-bottom: 16px; font-size: 14px; color: #57534e; }
+.crumb a { color: inherit; text-decoration: none; }
+.crumb a:hover { text-decoration: underline; }
+.item-layout { display: grid; grid-template-columns: 1.12fr 1fr; gap: 32px; align-items: start; }
+.item-layout > * { min-width: 0; }
+.item-photo { aspect-ratio: 1; border-radius: 6px; background: #eee4d7; overflow: hidden; display: grid; place-items: center; }
+.item-photo img { width: 100%; height: 100%; object-fit: cover; }
+.item-photo span { display: grid; justify-items: center; gap: 8px; color: #506078; font-weight: bold; font-size: 14px; }
+.item-info { padding-top: 4px; overflow-wrap: anywhere; }
+.item-heading, .item-actions { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.item-heading h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+.item-heading span { font-size: 14px; color: #365746; }
+.item-price { display: block; margin: 12px 0 20px; font: 600 32px/1.25 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
+.item-actions { align-items: center; }
+.shop button.buy { min-height: 48px; width: 176px; background: var(--clay); color: white; border: 0; margin: 0; }
+.shop button.buy:hover { background: #703323; }
+.shop button.ask { display: inline-flex; align-items: center; gap: 8px; text-decoration: underline; text-underline-offset: 4px; border: 0; background: transparent; padding: 0 8px; margin: 0; }
+.shop .item-block { margin: 24px 0 0; border-top: 1px solid var(--line); padding-top: 20px; }
+.item-block h2, .thread h2 { font-size: 16px; font-weight: bold; }
+.item-block .description { font-size: 14px; line-height: 2; color: #44403c; }
+.seller { display: flex; gap: 12px; align-items: center; margin-top: 12px; font-weight: bold; font-size: 14px; }
+.seller span { width: 44px; height: 44px; border-radius: 50%; background: #f2e4d8; color: #733c2b; display: grid; place-items: center; }
+.item-actions section { width: 100%; }
+.shop-dialog { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 16px; padding: 24px; width: min(440px, 95vw); }
+.shop-dialog::backdrop { background: rgb(40 34 30 / 40%); }
+.shop-dialog p { margin: 12px 0; }
+.shop-dialog .dialog-close { margin: 0; float: right; }
+.shop-dialog .dialog-close button { border: 0; font-size: 22px; }
+@media (max-width: 800px) { .item-layout { grid-template-columns: 1fr; } }

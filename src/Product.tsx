@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
+import ShopIcon from "./ShopIcon";
 import { Inbox, Thread } from "./DirectMessages";
 import { market, message, statusText, yen, type Detail } from "./lib/market";
 
@@ -7,15 +8,18 @@ export default function Product({
   id,
   user,
   profileId,
+  openAccount,
 }: {
   id: string;
   user: User | null;
   profileId: string | null;
+  openAccount: () => void;
 }) {
   const [item, setItem] = useState<Detail>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const [failedImage, setFailedImage] = useState("");
   const [attempt, setAttempt] = useState(0);
   const path = "/items/" + encodeURIComponent(id);
   useEffect(() => {
@@ -39,14 +43,14 @@ export default function Product({
     } catch (err) {
       setError(message(err));
     } finally {
-      setConfirm(false);
+      confirmation.current?.close();
       setBusy(false);
       setAttempt((n) => n + 1);
     }
   }
   return (
-    <section>
-      <a href="#items">商品一覧に戻る</a>
+    <section className="item-detail">
+      <nav className="crumb" aria-label="パンくずリスト"><a href="#items">商品一覧</a><span aria-hidden="true">›</span><span aria-current="page">{item?.title}</span></nav>
       {error && (
         <p role="alert">
           {error}{" "}
@@ -62,38 +66,21 @@ export default function Product({
       )}
       {!item && !error && <p>読み込み中…</p>}
       {item && (
-        <>
-          <h2>{item.title}</h2>
-          {item.image_url && (
-            <img
-              className="product-image"
-              src={item.image_url}
-              alt={item.title}
-            />
-          )}
-          <p>
-            {yen(item.price_yen)} · {statusText[item.viewer_status]}
-          </p>
-          <p className="description">{item.description}</p>
-          <p>出品者：{item.seller.display_name}</p>
-          {item.viewer_status === "available" &&
-            (profileId === item.seller.id ? (
-              <p>あなたの出品です</p>
-            ) : !profileId ? (
-              <p>購入にはログインとプロフィール登録が必要です。</p>
-            ) : confirm ? (
-              <>
-                <p>このデモでは決済は行いません</p>
-                <button disabled={busy} onClick={buy}>
-                  購入を確定
-                </button>
-                <button disabled={busy} onClick={() => setConfirm(false)}>
-                  キャンセル
-                </button>
-              </>
-            ) : (
-              <button onClick={() => setConfirm(true)}>購入確認へ</button>
-            ))}
+        <div className="item-layout">
+          <figure className="item-photo">
+            {item.image_url && failedImage !== item.image_url ? (
+              <img src={item.image_url} alt={item.title} onError={() => setFailedImage(item.image_url!)} />
+            ) : <span><ShopIcon name="photo" />写真なし</span>}
+          </figure>
+          <article className="item-info">
+            <div className="item-heading"><h1>{item.title}</h1><span>{statusText[item.viewer_status]}</span></div>
+            <strong className="item-price">¥{item.price_yen.toLocaleString("ja-JP")}</strong>
+            <div className="item-actions">
+              {item.viewer_status === "available" && (profileId === item.seller.id
+                ? <p>あなたの出品です</p>
+                : <button className="buy" onClick={profileId ? () => confirmation.current?.showModal() : openAccount}>購入手続きへ</button>)}
+              {!profileId && item.viewer_status === "available" &&
+                <button className="ask" onClick={openAccount}><ShopIcon name="chat" />出品者に質問する</button>}
           {user &&
             profileId &&
             (profileId === item.seller.id ? (
@@ -108,7 +95,17 @@ export default function Product({
                 }}
               />
             ))}
-        </>
+            </div>
+            <section className="item-block"><h2>商品説明</h2><p className="description">{item.description}</p></section>
+            <section className="item-block"><h2>出品者</h2><div className="seller"><span><ShopIcon name="user" /></span>{item.seller.display_name}</div></section>
+            <dialog className="shop-dialog" ref={confirmation} aria-label="購入確認" onCancel={e => { if (busy) e.preventDefault(); }}>
+              <h2>購入確認</h2><p>{item.title} · {yen(item.price_yen)}</p>
+              <p>このデモでは決済は行いません</p>
+              <button className="buy" disabled={busy} onClick={buy}>{busy ? "処理中…" : "購入を確定する"}</button>
+              <button disabled={busy} onClick={() => confirmation.current?.close()}>キャンセル</button>
+            </dialog>
+          </article>
+        </div>
       )}
     </section>
   );

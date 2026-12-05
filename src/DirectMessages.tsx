@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
+import ShopIcon from "./ShopIcon";
 import { market, MarketError, message } from "./lib/market";
 
 type ChatMessage = {
@@ -98,6 +99,7 @@ export function Thread({
   viewer: string;
   target: Target;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const initialId = "conversation" in target ? target.conversation : null;
   const itemId = "item" in target ? target.item : undefined;
   const available = "item" in target && target.available;
@@ -215,9 +217,14 @@ export function Thread({
       if (!signal.aborted) setBusy(false);
     }
   }
-  if (itemId && !available && !id && ready && !draft && !error) return null;
+  if (itemId && !available && !id && ready && !draft && !error)
+    return <p>販売終了のため、新しい質問は送れません</p>;
   return (
-    <section>
+    <>
+      {itemId && <button className="ask" aria-expanded={expanded} aria-controls="item-chat" onClick={() => setExpanded(!expanded)}>
+        <ShopIcon name="chat" />{id ? "会話を開く" : available ? "出品者に質問する" : "問い合わせ履歴を確認"}
+      </button>}
+      <section className="thread" id={itemId ? "item-chat" : undefined} hidden={!!itemId && !expanded && !error}>
       <h2>{itemId ? "出品者への問い合わせ" : "会話"}</h2>
       <a href="#dm">DM一覧へ</a>
       {uncertain && (
@@ -271,5 +278,6 @@ export function Thread({
         </form>
       )}
     </section>
+    </>
   );
 }
