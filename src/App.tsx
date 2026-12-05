@@ -1,8 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import SignupForm from "./SignupForm";
+
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { auth } from "./lib/firebase";
+import ProfilePanel from "./ProfilePanel";
 
 function App() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
 
   async function checkHealth() {
     setLoading(true);
@@ -29,6 +37,8 @@ function App() {
   return (
     <main>
       <h1>ハッカソン接続テスト</h1>
+      {user === undefined ? <p>ログイン状態を確認中…</p> :
+        user ? <ProfilePanel key={user.uid} user={user} /> : <SignupForm />}
       <button onClick={checkHealth} disabled={loading}>
         {loading ? "取得中…" : "DBのデータを取得"}
       </button>
