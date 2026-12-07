@@ -1,6 +1,7 @@
 import ShopIcon from "./ShopIcon";
 import { auth } from "./lib/firebase";
-import { useState, type FormEvent } from "react";
+import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import {
   market,
@@ -29,6 +30,49 @@ export default function ListingForm({ user }: { user: User }) {
   const [preview, setPreview] = useState(pending?.image_url ?? "");
   const [failedPhoto, setFailedPhoto] = useState("");
 
+  const picker = useRef<HTMLInputElement>(null);
+  const [selected, setSelected] = useState<{ file: File; path: string; url: string } | null>(null);
+  const [photoError, setPhotoError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const uploadAttempt = useRef("");
+  const locked = busy || !!pending;
+  const image = selected ? selected.url : preview.startsWith("https://") ? preview : "";
+
+  useEffect(() => {
+    if (!selected) return;
+    return () => URL.revokeObjectURL(selected.url);
+  }, [selected]);
+
+  function choose(files: FileList | null) {
+    if (locked || !files?.length) return;
+    const file = files[0];
+    if (files.length !== 1 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+        || !file.size || file.size > 5 * 1024 * 1024) {
+      setPhotoError("JPEG・PNG・WebPの写真を1枚選んでください（5 MiBまで）。");
+      return;
+    }
+    setSelected({ file, url: URL.createObjectURL(file), path: "item-images/" + user.uid + "/" + crypto.randomUUID() });
+    setPhoto("");
+    setPreview("");
+    setPhotoError("");
+    setFailedPhoto("");
+  }
+
+  async function uploadPhoto(selection: NonNullable<typeof selected>) {
+    const object = ref(getStorage(auth.app), selection.path);
+    // A previous upload may have succeeded before its response was lost.
+    if (uploadAttempt.current === selection.path) {
+      try {
+        return await getDownloadURL(object);
+      } catch (err) {
+        if (!(err && typeof err === "object" && "code" in err && err.code === "storage/object-not-found")) throw err;
+      }
+    }
+    uploadAttempt.current = selection.path;
+    await uploadBytes(object, selection.file, { contentType: selection.file.type });
+    return getDownloadURL(object);
+  }
+
   async function generateDraft() {
     setGenerating(true);
     setDraftError("");
@@ -49,18 +93,31 @@ export default function ListingForm({ user }: { user: User }) {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const fields = new FormData(e.currentTarget);
-    const listing = pending ?? {
+    const listing = pending ? { ...pending } : {
       client_request_id: crypto.randomUUID(),
       title: String(fields.get("title")).trim(),
       description: String(fields.get("description")).trim(),
       price_yen: Number(fields.get("price")),
-      image_url: String(fields.get("photo") ?? "").trim() || null,
+      image_url: photo.trim() || null,
     };
     setBusy(true);
     setError("");
     setFieldErrors({});
     try {
+      if (selected && !pending) {
+        setUploading(true);
+        try {
+          listing.image_url = await uploadPhoto(selected);
+        } catch {
+          setPhotoError("写真を保存できませんでした。通信を確認して、もう一度出品してください。");
+          return;
+        } finally {
+          setUploading(false);
+        }
+        setPhotoError("");
+      }
       localStorage.setItem(key, JSON.stringify(listing));
       setPending(listing);
       const { item } = await market<{ item: Item }>(user, "/items", {
@@ -85,27 +142,29 @@ export default function ListingForm({ user }: { user: User }) {
       <h1>出品する</h1>
       <form className="sell-layout" onSubmit={submit}>
         <div className="sell-photo">
-          <div className="sell-preview">
-            {preview.startsWith("https://") && preview !== failedPhoto
-              ? <img src={preview} alt="出品写真のプレビュー" onError={() => setFailedPhoto(preview)} />
-              : <span><ShopIcon name="photo" />{failedPhoto ? "写真を読み込めません" : "商品写真"}</span>}
-          </div>
-        <label>
-          写真URL（任意・HTTPS）
-          <input
-            name="photo"
-            type="url"
-            pattern="https://.+"
-            readOnly={!!pending}
-            value={photo}
-            onChange={(event) => {
-              setPhoto(event.target.value);
-              setPreview("");
-              setFailedPhoto("");
-            }}
-            onBlur={() => setPreview(photo.trim())}
-          />
-        </label>
+          <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => { choose(e.target.files); e.target.value = ""; }} />
+          <button type="button" className="sell-preview photo-picker" disabled={locked}
+            aria-label={image ? "商品写真を変更" : "商品写真を選択"}
+            onClick={() => picker.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files); }}>
+            {image && image !== failedPhoto
+              ? <img src={image} alt="出品写真のプレビュー" onError={() => setFailedPhoto(image)} />
+              : <span><ShopIcon name="photo" />{failedPhoto ? "写真を読み込めません" : "写真を選ぶ／ここにドロップ"}</span>}
+          </button>
+          <small>商品写真は任意です。JPEG・PNG・WebP、1枚5 MiBまで。</small>
+          {(selected || photo) && !locked && <button type="button" onClick={() => {
+            setSelected(null); setPhoto(""); setPreview(""); setFailedPhoto(""); setPhotoError("");
+          }}>写真を外す</button>}
+          {!selected && <details><summary>画像URLを使う</summary>
+            <label>写真URL（HTTPS）
+              <input name="photo" type="url" pattern="https://.+" readOnly={locked} value={photo}
+                onChange={(e) => { setPhoto(e.target.value); setPreview(""); setFailedPhoto(""); setPhotoError(""); }}
+                onBlur={() => setPreview(photo.trim())} />
+            </label>
+          </details>}
+          {photoError && <p role="alert">{photoError}</p>}
         {fieldErrors.image_url && <p role="alert">{fieldErrors.image_url}</p>}
         </div>
         <div className="sell-fields">
@@ -115,7 +174,7 @@ export default function ListingForm({ user }: { user: User }) {
             name="title"
             required
             maxLength={100}
-            readOnly={!!pending || generating}
+            readOnly={locked || generating}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
@@ -131,7 +190,7 @@ export default function ListingForm({ user }: { user: User }) {
             name="description"
             required
             rows={4}
-            readOnly={!!pending}
+            readOnly={locked}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -173,14 +232,14 @@ export default function ListingForm({ user }: { user: User }) {
             required
             min="1"
             max="4294967295"
-            readOnly={!!pending}
+            readOnly={locked}
             defaultValue={pending?.price_yen}
           />
         </label>
         {fieldErrors.price_yen && <p role="alert">{fieldErrors.price_yen}</p>}
         {error && <p role="alert">{error}</p>}
         <button className="primary-action" disabled={busy}>
-          {busy ? "送信中…" : pending ? "同じ内容で再送する" : "出品する"}
+          {uploading ? "写真を保存中…" : busy ? "送信中…" : pending ? "同じ内容で再送する" : "出品する"}
         </button>
         {pending && !busy && (
           <button

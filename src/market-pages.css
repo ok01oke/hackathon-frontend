@@ -128,3 +128,6 @@
   border-radius: 50%;
 }
 .shop button.dm-icon:not(:has(svg)) { border-radius: 10px; padding-inline: 14px; }
+
+.shop button.photo-picker { display: grid; width: 100%; padding: 0; background: #f5eee5; border: 1px dashed #a68d79; }
+.sell-photo > small { display: block; margin: 10px 0; }
