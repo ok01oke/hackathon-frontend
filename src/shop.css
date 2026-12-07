@@ -29,10 +29,20 @@
 .shop-bar, .shop-main { max-width: 1600px; margin: auto; padding-inline: clamp(22px, 2.06vw, 40px); }
 .shop-bar { min-height: clamp(62px, 5.8vw, 88px); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .shop .shop-brand { display: flex; align-items: center; gap: 8px; font-size: clamp(23px, 2.16vw, 32px); font-weight: 700; letter-spacing: .08em; text-decoration: none; }
-.shop-bar nav { display: flex; gap: clamp(12px, 1.75vw, 28px); }
+.shop-bar nav { display: flex; align-items: center; gap: clamp(12px, 1.75vw, 28px); }
 .shop-bar nav a, .shop-bar nav button {
   border: 0; padding: 11px 16px; margin: 0; background: transparent; color: var(--ink);
   font-size: clamp(14px, 1.3vw, 18px); font-weight: 600; text-decoration: none; border-radius: 4px;
+}
+.shop-bar nav .account-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: #f3e5d8;
+  color: var(--clay);
 }
 .shop-bar nav :is(a,button):hover { background: #f4eee6; }
 .shop-main { padding-block: 16px 32px; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import ShopIcon from "./ShopIcon";
 import { market, MarketError, message } from "./lib/market";
@@ -23,52 +23,68 @@ function inbox(user: User, itemId?: string, offset = 0, signal?: AbortSignal) {
   return market<InboxPage>(user, "/conversations?" + params, { signal });
 }
 
+// Run at most one refresh at a time, and only while the tab is visible.
+function usePolling(enabled: boolean, refresh: (signal: AbortSignal) => Promise<void>, version = 0) {
+  const run = useEffectEvent(refresh);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    let running = false;
+    async function tick() {
+      if (running || document.hidden || controller.signal.aborted) return;
+      running = true;
+      try {
+        await run(controller.signal);
+      } finally {
+        running = false;
+      }
+    }
+    void tick();
+    const timer = window.setInterval(tick, 5000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [enabled, version]);
+}
+
 export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; mailbox?: { viewer: string; activeId?: string } }) {
   const [rows, setRows] = useState<Conversation[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [request, setRequest] = useState({ offset: 0 });
-  useEffect(() => {
-    const controller = new AbortController();
-    inbox(user, itemId, request.offset, controller.signal)
-      .then((page) => {
-        if (controller.signal.aborted) return;
-        setRows((prev) =>
-          request.offset === 0
-            ? page.conversations
-            : [
-                ...prev,
-                ...page.conversations.filter(
-                  (c) => !prev.some((old) => old.id === c.id),
-                ),
-              ],
-        );
-        setNext(page.next_offset);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(message(err));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [request, user, itemId]);
-  function load(offset: number) {
-    if (offset === 0) {
-      setRows([]);
-      setNext(null);
+  const [version, setVersion] = useState(0);
+  const wanted = useRef(1);
+  function refreshList() { setVersion((v) => v + 1); }
+  usePolling(true, async (signal) => {
+    try {
+      const conversations: Conversation[] = [];
+      let offset: number | null = 0;
+      do {
+        const page: InboxPage = await inbox(user, itemId, offset, signal);
+        conversations.push(...page.conversations);
+        offset = page.next_offset;
+      } while (offset !== null && conversations.length < wanted.current && !signal.aborted);
+      if (signal.aborted) return;
+      setRows([...new Map(conversations.map((c) => [c.id, c])).values()]);
+      setNext(offset);
+      setError("");
+    } catch (err) {
+      if (!signal.aborted) setError(message(err));
+    } finally {
+      if (!signal.aborted) setLoading(false);
     }
-    setError("");
-    setLoading(true);
-    setRequest({ offset });
-  }
+  }, version);
   const selected = rows.find((row) => row.id === mailbox?.activeId);
   const list = (
     <section className="inbox-page">
       <div className="page-actions"><h2>{itemId ? "この商品への問い合わせ" : "DM一覧"}</h2>
-      <button className="dm-icon" aria-label="一覧を更新" title="一覧を更新" onClick={() => load(0)}><ShopIcon name="refresh" /></button></div>
-      {error && <p role="alert">{error}</p>}
+      </div>
+      {error && <p role="alert">{error} <button onClick={refreshList}>再試行</button></p>}
       {loading && <p>読み込み中…</p>}
       {!loading && !error && !rows.length && <p className="empty-inbox">会話はまだありません。</p>}
       <ul className="conversation-list">
@@ -87,7 +103,7 @@ export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; 
         ))}
       </ul>
       {next !== null && (
-        <button disabled={loading} onClick={() => load(next)}>
+        <button disabled={loading} onClick={() => { wanted.current = next + 1; setLoading(true); refreshList(); }}>
           続きを表示
         </button>
       )}
@@ -100,7 +116,7 @@ export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; 
       {mailbox.activeId ? (
         <Thread key={mailbox.activeId} user={user} viewer={mailbox.viewer}
           target={{ conversation: mailbox.activeId }} context={selected}
-          onSent={() => load(0)} />
+          onSent={refreshList} />
       ) : (
         <div className="mailbox-prompt"><ShopIcon name="chat" />
           <p>{!loading && !rows.length && !error ? "商品詳細から出品者に質問できます" : "会話を選んでください"}</p>
@@ -139,10 +155,13 @@ export function Thread({
   const [uncertain, setUncertain] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const history = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  const [pollError, setPollError] = useState("");
+  const [pollVersion, setPollVersion] = useState(0);
   const latest = rows[rows.length - 1]?.id;
   useEffect(() => {
     const pane = history.current;
-    if (pane) pane.scrollTop = pane.scrollHeight;
+    if (pane && followLatest.current) pane.scrollTop = pane.scrollHeight;
   }, [latest, expanded]);
   const lifetime = useRef<AbortSignal | null>(null);
   useEffect(() => {
@@ -175,6 +194,33 @@ export function Thread({
       controller.abort();
     };
   }, [user, itemId, initialId, refresh]);
+  usePolling(ready && !busy && (!itemId || expanded), async (signal) => {
+    try {
+      const actual = id ?? (await inbox(user, itemId, 0, signal)).conversations[0]?.id;
+      if (actual) {
+        const path = "/conversations/" + actual + "/messages";
+        let page = await market<HistoryPage>(user, path, { signal });
+        let updates = page.messages;
+        // Bridge multiple pages if the tab was away for a long time.
+        while (latest && page.next_before && !updates.some((m) => m.id === latest)) {
+          page = await market<HistoryPage>(user, path + "?before=" + encodeURIComponent(page.next_before), { signal });
+          updates = [...page.messages, ...updates];
+        }
+        if (signal.aborted) return;
+        setId(actual);
+        if (!latest) setBefore(page.next_before);
+        setRows((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          const additions = updates.slice(latest ? updates.findIndex((m) => m.id === latest) + 1 : 0)
+            .filter((m) => !seen.has(m.id));
+          return additions.length ? [...prev, ...additions] : prev;
+        });
+      }
+      if (!signal.aborted) setPollError("");
+    } catch (err) {
+      if (!signal.aborted) setPollError(message(err));
+    }
+  }, pollVersion);
   function reload() {
     setReady(false);
     setError("");
@@ -224,6 +270,7 @@ export function Thread({
       );
       if (signal.aborted) return;
       setId(result.conversation_id);
+      followLatest.current = true;
       setDraft("");
       setUncertain(false);
       setRows((prev) => [...prev, result.message]);
@@ -262,16 +309,20 @@ export function Thread({
       <div className="page-actions">
         <div><h2>{itemId ? "出品者への問い合わせ" : context?.counterpart.display_name ?? "会話"}</h2>
           {context && <a className="chat-item" href={"#item/" + context.item.id}><ShopIcon name="box" />{context.item.title}</a>}</div>
-        <button disabled={busy} onClick={reload}>履歴を更新</button>
+
       </div>
       {uncertain && (
         <p role="alert">
           送信結果を確認できません。最新の履歴を確認してください。
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} {!ready && <button onClick={reload}>再試行</button>}</p>}
+      {pollError && <p role="alert">{pollError} <button onClick={() => setPollVersion((v) => v + 1)}>再試行</button></p>}
 
-      <div className="history-pane" ref={history}>
+      <div className="history-pane" ref={history} onScroll={(event) => {
+        const pane = event.currentTarget;
+        followLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 32;
+      }}>
       {before && (
         <button disabled={busy || !ready} onClick={earlier}>
           以前のメッセージ

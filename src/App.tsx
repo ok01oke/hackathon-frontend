@@ -61,7 +61,10 @@ function Marketplace({ user }: { user: User | null }) {
           </a>
           <nav aria-label="メインメニュー">
             <a href="#items" aria-current={!id && !threadId && route !== "sell" && route !== "dm" ? "page" : undefined}>商品一覧</a><a href="#dm" aria-current={route === "dm" || !!threadId ? "page" : undefined}>DM一覧</a>
-            <a href="#sell" aria-current={route === "sell" ? "page" : undefined}>出品</a><button onClick={openAccount}>アカウント</button>
+            <a href="#sell" aria-current={route === "sell" ? "page" : undefined}>出品</a>
+            <button className="account-icon" onClick={openAccount} aria-label="アカウント" title="アカウント" aria-haspopup="dialog">
+              <ShopIcon name="user" />
+            </button>
           </nav>
         </div>
       </header>
