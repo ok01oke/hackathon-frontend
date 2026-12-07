@@ -38,7 +38,7 @@ export default function SignupForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form className="auth-form" onSubmit={handleSubmit}>
       <h2>{isLogin ? "ログイン" : "アカウント登録"}</h2>
 
       <label>
@@ -56,10 +56,11 @@ export default function SignupForm() {
         />
       </label>
 
-      <button type="submit" disabled={submitting}>
+      <button className="primary-action" type="submit" disabled={submitting}>
         {submitting ? `${action}中…` : `${action}する`}
       </button>
       <button
+        className="text-action"
         type="button"
         disabled={submitting}
         onClick={() => {

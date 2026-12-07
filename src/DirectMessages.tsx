@@ -23,7 +23,7 @@ function inbox(user: User, itemId?: string, offset = 0, signal?: AbortSignal) {
   return market<InboxPage>(user, "/conversations?" + params, { signal });
 }
 
-export function Inbox({ user, itemId }: { user: User; itemId?: string }) {
+export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; mailbox?: { viewer: string; activeId?: string } }) {
   const [rows, setRows] = useState<Conversation[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -63,20 +63,26 @@ export function Inbox({ user, itemId }: { user: User; itemId?: string }) {
     setLoading(true);
     setRequest({ offset });
   }
-  return (
-    <section>
-      <h2>{itemId ? "この商品への問い合わせ" : "DM一覧"}</h2>
-      <button onClick={() => load(0)}>一覧を更新</button>
+  const selected = rows.find((row) => row.id === mailbox?.activeId);
+  const list = (
+    <section className="inbox-page">
+      <div className="page-actions"><h2>{itemId ? "この商品への問い合わせ" : "DM一覧"}</h2>
+      <button className="dm-icon" aria-label="一覧を更新" title="一覧を更新" onClick={() => load(0)}><ShopIcon name="refresh" /></button></div>
       {error && <p role="alert">{error}</p>}
       {loading && <p>読み込み中…</p>}
-      {!loading && !error && !rows.length && <p>会話はまだありません。</p>}
-      <ul>
+      {!loading && !error && !rows.length && <p className="empty-inbox">会話はまだありません。</p>}
+      <ul className="conversation-list">
         {rows.map((c) => (
           <li key={c.id}>
-            <a href={"#dm/" + c.id}>
-              {c.item.title} · {c.counterpart.display_name}
+            <a href={"#dm/" + c.id} aria-current={c.id === mailbox?.activeId ? "page" : undefined}>
+              <span className="person-icon"><ShopIcon name="user" /></span>
+              <div className="conversation-summary">
+                <strong>{c.counterpart.display_name}</strong>
+                <span>{c.item.title}</span>
+                <p>{c.latest_message.body}</p>
+              </div>
+              <span className="conversation-arrow" aria-hidden="true">›</span>
             </a>
-            <p>{c.latest_message.body}</p>
           </li>
         ))}
       </ul>
@@ -87,6 +93,21 @@ export function Inbox({ user, itemId }: { user: User; itemId?: string }) {
       )}
     </section>
   );
+  if (!mailbox) return list;
+  return (
+    <div className="mailbox">
+      {list}
+      {mailbox.activeId ? (
+        <Thread key={mailbox.activeId} user={user} viewer={mailbox.viewer}
+          target={{ conversation: mailbox.activeId }} context={selected}
+          onSent={() => load(0)} />
+      ) : (
+        <div className="mailbox-prompt"><ShopIcon name="chat" />
+          <p>{!loading && !rows.length && !error ? "商品詳細から出品者に質問できます" : "会話を選んでください"}</p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 type Target = { conversation: string } | { item: string; available: boolean };
@@ -94,10 +115,14 @@ export function Thread({
   user,
   viewer,
   target,
+  context,
+  onSent,
 }: {
   user: User;
   viewer: string;
   target: Target;
+  context?: Conversation;
+  onSent?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const initialId = "conversation" in target ? target.conversation : null;
@@ -113,6 +138,12 @@ export function Thread({
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const history = useRef<HTMLDivElement>(null);
+  const latest = rows[rows.length - 1]?.id;
+  useEffect(() => {
+    const pane = history.current;
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  }, [latest, expanded]);
   const lifetime = useRef<AbortSignal | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -196,6 +227,7 @@ export function Thread({
       setDraft("");
       setUncertain(false);
       setRows((prev) => [...prev, result.message]);
+      onSent?.();
     } catch (err) {
       if (signal.aborted) return;
       if (!(err instanceof MarketError) || err.status >= 500) {
@@ -217,6 +249,7 @@ export function Thread({
       if (!signal.aborted) setBusy(false);
     }
   }
+  const sendLabel = busy ? "処理中…" : uncertain ? "再送する" : "メッセージを送信";
   if (itemId && !available && !id && ready && !draft && !error)
     return <p>販売終了のため、新しい質問は送れません</p>;
   return (
@@ -225,17 +258,20 @@ export function Thread({
         <ShopIcon name="chat" />{id ? "会話を開く" : available ? "出品者に質問する" : "問い合わせ履歴を確認"}
       </button>}
       <section className="thread" id={itemId ? "item-chat" : undefined} hidden={!!itemId && !expanded && !error}>
-      <h2>{itemId ? "出品者への問い合わせ" : "会話"}</h2>
-      <a href="#dm">DM一覧へ</a>
+      {itemId && <div className="thread-nav"><a href="#dm">‹ DM一覧へ</a></div>}
+      <div className="page-actions">
+        <div><h2>{itemId ? "出品者への問い合わせ" : context?.counterpart.display_name ?? "会話"}</h2>
+          {context && <a className="chat-item" href={"#item/" + context.item.id}><ShopIcon name="box" />{context.item.title}</a>}</div>
+        <button disabled={busy} onClick={reload}>履歴を更新</button>
+      </div>
       {uncertain && (
         <p role="alert">
           送信結果を確認できません。最新の履歴を確認してください。
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy} onClick={reload}>
-        履歴を更新
-      </button>
+
+      <div className="history-pane" ref={history}>
       {before && (
         <button disabled={busy || !ready} onClick={earlier}>
           以前のメッセージ
@@ -243,37 +279,34 @@ export function Thread({
       )}
       {!ready && !error && <p>履歴を読み込み中…</p>}
       {ready && !rows.length && <p>会話はまだありません。</p>}
-      <ol>
+      <ol className="chat-log">
         {rows.map((m) => (
-          <li key={m.id}>
+          <li key={m.id} className={m.sender_id === viewer ? "outgoing" : "incoming"}>
             <strong>{m.sender_id === viewer ? "自分" : "相手"}</strong>{" "}
             <time dateTime={m.created_at}>
-              {new Date(m.created_at).toLocaleString("ja-JP")}
+              {new Date(m.created_at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
             </time>
             <p className="description">{m.body}</p>
           </li>
         ))}
       </ol>
+      </div>
       {(ready || draft) && (id || available || draft) && (
-        <form onSubmit={send}>
+        <form className="message-composer" onSubmit={send}>
           <label>
             メッセージ
             <textarea
               value={draft}
               disabled={busy || blocked}
               onChange={(e) => setDraft(e.target.value)}
-              rows={3}
+              placeholder="メッセージを入力…"
+              rows={2}
               required
             />
           </label>
-          <button disabled={!ready || busy || blocked || !draft.trim()}>
-            {busy
-              ? "処理中…"
-              : uncertain
-                ? "再送する"
-                : id
-                  ? "返信する"
-                  : "質問を送る"}
+          <button className="primary-action dm-icon" aria-label={sendLabel} title={sendLabel}
+            disabled={!ready || busy || blocked || !draft.trim()}>
+            {uncertain || busy ? sendLabel : <ShopIcon name="send" />}
           </button>
         </form>
       )}

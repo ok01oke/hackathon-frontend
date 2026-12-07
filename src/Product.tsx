@@ -19,6 +19,11 @@ export default function Product({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const confirmation = useRef<HTMLDialogElement>(null);
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  function openPurchase() {
+    confirmation.current?.showModal();
+    confirmationHeading.current?.focus();
+  }
   const [failedImage, setFailedImage] = useState("");
   const [attempt, setAttempt] = useState(0);
   const path = "/items/" + encodeURIComponent(id);
@@ -78,7 +83,7 @@ export default function Product({
             <div className="item-actions">
               {item.viewer_status === "available" && (profileId === item.seller.id
                 ? <p>あなたの出品です</p>
-                : <button className="buy" onClick={profileId ? () => confirmation.current?.showModal() : openAccount}>購入手続きへ</button>)}
+                : <button className="buy" onClick={profileId ? openPurchase : openAccount}>購入手続きへ</button>)}
               {!profileId && item.viewer_status === "available" &&
                 <button className="ask" onClick={openAccount}><ShopIcon name="chat" />出品者に質問する</button>}
           {user &&
@@ -99,7 +104,7 @@ export default function Product({
             <section className="item-block"><h2>商品説明</h2><p className="description">{item.description}</p></section>
             <section className="item-block"><h2>出品者</h2><div className="seller"><span><ShopIcon name="user" /></span>{item.seller.display_name}</div></section>
             <dialog className="shop-dialog" ref={confirmation} aria-label="購入確認" onCancel={e => { if (busy) e.preventDefault(); }}>
-              <h2>購入確認</h2><p>{item.title} · {yen(item.price_yen)}</p>
+              <h2 tabIndex={-1} ref={confirmationHeading}>購入確認</h2><p>{item.title} · {yen(item.price_yen)}</p>
               <p>このデモでは決済は行いません</p>
               <button className="buy" disabled={busy} onClick={buy}>{busy ? "処理中…" : "購入を確定する"}</button>
               <button disabled={busy} onClick={() => confirmation.current?.close()}>キャンセル</button>

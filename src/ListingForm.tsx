@@ -1,3 +1,4 @@
+import ShopIcon from "./ShopIcon";
 import { auth } from "./lib/firebase";
 import { useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
@@ -23,6 +24,10 @@ export default function ListingForm({ user }: { user: User }) {
   const [draft, setDraft] = useState("");
   const [draftError, setDraftError] = useState("");
   const [generating, setGenerating] = useState(false);
+
+  const [photo, setPhoto] = useState(pending?.image_url ?? "");
+  const [preview, setPreview] = useState(pending?.image_url ?? "");
+  const [failedPhoto, setFailedPhoto] = useState("");
 
   async function generateDraft() {
     setGenerating(true);
@@ -76,9 +81,34 @@ export default function ListingForm({ user }: { user: User }) {
     }
   }
   return (
-    <section>
-      <h2>出品する</h2>
-      <form onSubmit={submit}>
+    <section className="listing-page">
+      <h1>出品する</h1>
+      <form className="sell-layout" onSubmit={submit}>
+        <div className="sell-photo">
+          <div className="sell-preview">
+            {preview.startsWith("https://") && preview !== failedPhoto
+              ? <img src={preview} alt="出品写真のプレビュー" onError={() => setFailedPhoto(preview)} />
+              : <span><ShopIcon name="photo" />{failedPhoto ? "写真を読み込めません" : "商品写真"}</span>}
+          </div>
+        <label>
+          写真URL（任意・HTTPS）
+          <input
+            name="photo"
+            type="url"
+            pattern="https://.+"
+            readOnly={!!pending}
+            value={photo}
+            onChange={(event) => {
+              setPhoto(event.target.value);
+              setPreview("");
+              setFailedPhoto("");
+            }}
+            onBlur={() => setPreview(photo.trim())}
+          />
+        </label>
+        {fieldErrors.image_url && <p role="alert">{fieldErrors.image_url}</p>}
+        </div>
+        <div className="sell-fields">
         <label>
           商品名
           <input
@@ -95,9 +125,23 @@ export default function ListingForm({ user }: { user: User }) {
           />
         </label>
         {fieldErrors.title && <p role="alert">{fieldErrors.title}</p>}
+        <label>
+          説明
+          <textarea
+            name="description"
+            required
+            rows={4}
+            readOnly={!!pending}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        {fieldErrors.description && (
+          <p role="alert">{fieldErrors.description}</p>
+        )}
         {!pending && (
-          <fieldset>
-            <legend>AIで説明文の下書きを作る（任意）</legend>
+          <details className="draft-tools">
+            <summary>AIで説明文の下書きを作る</summary>
             <label>
               特徴メモ
               <textarea rows={2} maxLength={1000} value={details} readOnly={generating}
@@ -119,21 +163,7 @@ export default function ListingForm({ user }: { user: User }) {
                 <button type="button" onClick={() => { setDescription(draft); setDraft(""); }}>説明欄に反映</button>
               </div>
             )}
-          </fieldset>
-        )}
-        <label>
-          説明
-          <textarea
-            name="description"
-            required
-            rows={4}
-            readOnly={!!pending}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        {fieldErrors.description && (
-          <p role="alert">{fieldErrors.description}</p>
+          </details>
         )}
         <label>
           価格（円）
@@ -148,19 +178,8 @@ export default function ListingForm({ user }: { user: User }) {
           />
         </label>
         {fieldErrors.price_yen && <p role="alert">{fieldErrors.price_yen}</p>}
-        <label>
-          写真URL（任意・HTTPS）
-          <input
-            name="photo"
-            type="url"
-            pattern="https://.+"
-            readOnly={!!pending}
-            defaultValue={pending?.image_url ?? ""}
-          />
-        </label>
-        {fieldErrors.image_url && <p role="alert">{fieldErrors.image_url}</p>}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>
+        <button className="primary-action" disabled={busy}>
           {busy ? "送信中…" : pending ? "同じ内容で再送する" : "出品する"}
         </button>
         {pending && !busy && (
@@ -175,6 +194,7 @@ export default function ListingForm({ user }: { user: User }) {
             別の出品として編集する
           </button>
         )}
+        </div>
       </form>
     </section>
   );

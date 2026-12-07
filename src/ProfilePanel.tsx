@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { signOut, type User } from "firebase/auth";
+import ShopIcon from "./ShopIcon";
 import { auth } from "./lib/firebase";
 
 type Profile = { id: string; display_name: string; created_at: string };
@@ -86,10 +87,12 @@ export default function ProfilePanel({
   }
 
   return (
-    <section>
-      <h2>プロフィール</h2>
-      <p>ログイン中：{user.email}</p>
-      {profile && <p>表示名：{profile.display_name}</p>}
+    <section className="profile-view">
+      <h2>アカウント</h2>
+      <div className="profile-identity">
+        <span className="person-icon"><ShopIcon name="user" /></span>
+        <div>{profile && <strong>{profile.display_name}</strong>}<p>{user.email}</p></div>
+      </div>
       {profile === undefined &&
         (error ? (
           <button
@@ -108,18 +111,19 @@ export default function ProfilePanel({
           <label>
             表示名{" "}
             <input
+              maxLength={50}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <button disabled={saving}>
+          <button className="primary-action" disabled={saving}>
             {saving ? "登録中…" : "プロフィールを登録"}
           </button>
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      <button
+      <button className="text-action"
         onClick={() => signOut(auth).catch((err) => setError(errorText(err)))}
       >
         ログアウト

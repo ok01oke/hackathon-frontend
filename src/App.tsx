@@ -3,12 +3,25 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import SignupForm from "./SignupForm";
 import ProfilePanel from "./ProfilePanel";
-import { Inbox, Thread } from "./DirectMessages";
+import { Inbox } from "./DirectMessages";
 import Product from "./Product";
 import Catalog from "./Catalog";
 import ListingForm from "./ListingForm";
 import "./market.css";
 import "./shop.css";
+import "./market-pages.css";
+import ShopIcon from "./ShopIcon";
+
+function AccountGate({ page, user, open }: { page: "出品" | "DM"; user: User | null; open: () => void }) {
+  return (
+    <section className="account-gate">
+      <span className="person-icon"><ShopIcon name={page === "DM" ? "chat" : "box"} /></span>
+      <h1>{page === "DM" ? "DM一覧" : "出品する"}</h1>
+      <p>{page}にはログインとプロフィール登録が必要です。</p>
+      <button className="primary-action" onClick={open}>{user ? "プロフィールを確認" : "ログイン・新規登録"}</button>
+    </section>
+  );
+}
 
 function Marketplace({ user }: { user: User | null }) {
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -47,8 +60,8 @@ function Marketplace({ user }: { user: User | null }) {
      </svg> のきさき
           </a>
           <nav aria-label="メインメニュー">
-            <a href="#items">商品一覧</a><a href="#dm">DM一覧</a>
-            <a href="#sell">出品</a><button onClick={openAccount}>アカウント</button>
+            <a href="#items" aria-current={!id && !threadId && route !== "sell" && route !== "dm" ? "page" : undefined}>商品一覧</a><a href="#dm" aria-current={route === "dm" || !!threadId ? "page" : undefined}>DM一覧</a>
+            <a href="#sell" aria-current={route === "sell" ? "page" : undefined}>出品</a><button onClick={openAccount}>アカウント</button>
           </nav>
         </div>
       </header>
@@ -64,18 +77,9 @@ function Marketplace({ user }: { user: User | null }) {
       <main className="shop-main">
       {route === "dm" || threadId ? (
         user && profileId ? (
-          threadId ? (
-            <Thread
-              key={threadId}
-              user={user}
-              viewer={profileId}
-              target={{ conversation: threadId }}
-            />
-          ) : (
-            <Inbox user={user} />
-          )
+          <Inbox key={user.uid} user={user} mailbox={{ viewer: profileId, activeId: threadId }} />
         ) : (
-          <p>DMにはログインとプロフィール登録が必要です。 <button onClick={openAccount}>アカウントを開く</button></p>
+          <AccountGate page="DM" user={user} open={openAccount} />
         )
       ) : id ? (
         <Product key={id} id={id} user={user} profileId={profileId} openAccount={openAccount} />
@@ -83,7 +87,7 @@ function Marketplace({ user }: { user: User | null }) {
         user && profileId ? (
           <ListingForm user={user} />
         ) : (
-          <p>出品にはログインとプロフィール登録が必要です。 <button onClick={openAccount}>アカウントを開く</button></p>
+          <AccountGate page="出品" user={user} open={openAccount} />
         )
       ) : (
         <Catalog user={user} />
