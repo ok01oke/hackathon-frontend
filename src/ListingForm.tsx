@@ -46,6 +46,7 @@ export default function ListingForm({ user }: { user: User }) {
   const [preview, setPreview] = useState(pending?.image_url ?? "");
   const [failedPhoto, setFailedPhoto] = useState("");
 
+  const draftTools = useRef<HTMLDetailsElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<{ file: File; path: string; url: string } | null>(null);
   const [photoError, setPhotoError] = useState("");
@@ -69,6 +70,7 @@ export default function ListingForm({ user }: { user: User }) {
     }
     setDraft("");
     setDraftError("");
+    if (draftTools.current) draftTools.current.open = true;
     setSelected({ file, url: URL.createObjectURL(file), path: "item-images/" + user.uid + "/" + crypto.randomUUID() });
     setPhoto("");
     setPreview("");
@@ -219,7 +221,7 @@ export default function ListingForm({ user }: { user: User }) {
           <p role="alert">{fieldErrors.description}</p>
         )}
         {!pending && (
-          <details className="draft-tools">
+          <details ref={draftTools} className="draft-tools">
             <summary>AIで説明文の下書きを作る</summary>
             <label>
               特徴メモ{selected ? "（任意）" : ""}
@@ -231,7 +233,7 @@ export default function ListingForm({ user }: { user: User }) {
                 }}
               />
             </label>
-            <button type="button" disabled={generating || busy || !title.trim() || (!selected && !details.trim())} onClick={generateDraft}>
+            <button type="button" disabled={generating || busy || (!selected && (!title.trim() || !details.trim()))} onClick={generateDraft}>
               {generating ? "生成中…" : selected ? "写真から説明文を作る" : "下書きを生成"}
             </button>
             {draftError && <p role="alert">{draftError}</p>}
