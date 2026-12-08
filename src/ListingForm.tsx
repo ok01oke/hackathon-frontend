@@ -27,6 +27,8 @@ async function draftPhoto(url: string) {
   return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
 }
 
+type ListingDraft = { title?: string; description: string };
+
 export default function ListingForm({ user }: { user: User }) {
   const key = "pending-listing:" + user.uid;
   const [pending, setPending] = useState<Listing | null>(() =>
@@ -38,7 +40,7 @@ export default function ListingForm({ user }: { user: User }) {
   const [title, setTitle] = useState(pending?.title ?? "");
   const [description, setDescription] = useState(pending?.description ?? "");
   const [details, setDetails] = useState("");
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<ListingDraft | null>(null);
   const [draftError, setDraftError] = useState("");
   const [generating, setGenerating] = useState(false);
 
@@ -68,7 +70,7 @@ export default function ListingForm({ user }: { user: User }) {
       setPhotoError("JPEG・PNG・WebPの写真を1枚選んでください（5 MiBまで）。");
       return;
     }
-    setDraft("");
+    setDraft(null);
     setDraftError("");
     if (draftTools.current) draftTools.current.open = true;
     setSelected({ file, url: URL.createObjectURL(file), path: "item-images/" + user.uid + "/" + crypto.randomUUID() });
@@ -96,15 +98,15 @@ export default function ListingForm({ user }: { user: User }) {
   async function generateDraft() {
     setGenerating(true);
     setDraftError("");
-    setDraft("");
+    setDraft(null);
     try {
       const image = selected ? await draftPhoto(selected.url) : undefined;
-      const result = await market<{ description: string }>(user, "/items/description-draft", {
+      const result = await market<ListingDraft>(user, "/items/description-draft", {
         method: "POST",
         body: JSON.stringify({ title, details, image }),
         signal: AbortSignal.timeout(35000),
       });
-      setDraft(result.description);
+      setDraft(result);
     } catch (err) {
       setDraftError(err instanceof MarketError ? message(err) : "生成に失敗しました。再試行するか、説明を手入力してください。");
     } finally {
@@ -176,7 +178,7 @@ export default function ListingForm({ user }: { user: User }) {
           </button>
           <small>商品写真は任意です。JPEG・PNG・WebP、1枚5 MiBまで。</small>
           {(selected || photo) && !locked && <button type="button" disabled={generating} onClick={() => {
-            setDraft(""); setDraftError("");
+            setDraft(null); setDraftError("");
             setSelected(null); setPhoto(""); setPreview(""); setFailedPhoto(""); setPhotoError("");
           }}>写真を外す</button>}
           {!selected && <details><summary>画像URLを使う</summary>
@@ -200,7 +202,7 @@ export default function ListingForm({ user }: { user: User }) {
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
-              setDraft("");
+              setDraft(null);
               setDraftError("");
             }}
           />
@@ -222,26 +224,31 @@ export default function ListingForm({ user }: { user: User }) {
         )}
         {!pending && (
           <details ref={draftTools} className="draft-tools">
-            <summary>AIで説明文の下書きを作る</summary>
+            <summary>AIで商品名と説明文を作る</summary>
             <label>
               特徴メモ{selected ? "（任意）" : ""}
               <textarea rows={2} maxLength={1000} value={details} readOnly={generating}
                 onChange={(e) => {
                   setDetails(e.target.value);
-                  setDraft("");
+                  setDraft(null);
                   setDraftError("");
                 }}
               />
             </label>
             <button type="button" disabled={generating || busy || (!selected && (!title.trim() || !details.trim()))} onClick={generateDraft}>
-              {generating ? "生成中…" : selected ? "写真から説明文を作る" : "下書きを生成"}
+              {generating ? "生成中…" : selected ? "写真から商品名と説明文を作る" : "下書きを生成"}
             </button>
             {draftError && <p role="alert">{draftError}</p>}
             {draft && (
               <div>
-                <p>下書き</p>
-                <p>{draft}</p>
-                <button type="button" onClick={() => { setDescription(draft); setDraft(""); }}>説明欄に反映</button>
+                {draft.title && <>
+                  <strong>商品名の候補</strong>
+                  <p>{draft.title}</p>
+                  <button type="button" disabled={busy || title === draft.title} onClick={() => setTitle(draft.title ?? "")}>商品名に反映</button>
+                </>}
+                <p><strong>説明文の候補</strong></p>
+                <p>{draft.description}</p>
+                <button type="button" disabled={busy || description === draft.description} onClick={() => setDescription(draft.description)}>説明欄に反映</button>
               </div>
             )}
           </details>
