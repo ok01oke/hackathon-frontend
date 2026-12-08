@@ -11,6 +11,22 @@ import {
   type Listing,
 } from "./lib/market";
 
+async function draftPhoto(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("写真を変換できませんでした");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+}
+
 export default function ListingForm({ user }: { user: User }) {
   const key = "pending-listing:" + user.uid;
   const [pending, setPending] = useState<Listing | null>(() =>
@@ -44,13 +60,15 @@ export default function ListingForm({ user }: { user: User }) {
   }, [selected]);
 
   function choose(files: FileList | null) {
-    if (locked || !files?.length) return;
+    if (locked || generating || !files?.length) return;
     const file = files[0];
     if (files.length !== 1 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
         || !file.size || file.size > 5 * 1024 * 1024) {
       setPhotoError("JPEG・PNG・WebPの写真を1枚選んでください（5 MiBまで）。");
       return;
     }
+    setDraft("");
+    setDraftError("");
     setSelected({ file, url: URL.createObjectURL(file), path: "item-images/" + user.uid + "/" + crypto.randomUUID() });
     setPhoto("");
     setPreview("");
@@ -78,9 +96,10 @@ export default function ListingForm({ user }: { user: User }) {
     setDraftError("");
     setDraft("");
     try {
+      const image = selected ? await draftPhoto(selected.url) : undefined;
       const result = await market<{ description: string }>(user, "/items/description-draft", {
         method: "POST",
-        body: JSON.stringify({ title, details }),
+        body: JSON.stringify({ title, details, image }),
         signal: AbortSignal.timeout(35000),
       });
       setDraft(result.description);
@@ -144,7 +163,7 @@ export default function ListingForm({ user }: { user: User }) {
         <div className="sell-photo">
           <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp"
             onChange={(e) => { choose(e.target.files); e.target.value = ""; }} />
-          <button type="button" className="sell-preview photo-picker" disabled={locked}
+          <button type="button" className="sell-preview photo-picker" disabled={locked || generating}
             aria-label={image ? "商品写真を変更" : "商品写真を選択"}
             onClick={() => picker.current?.click()}
             onDragOver={(e) => e.preventDefault()}
@@ -154,7 +173,8 @@ export default function ListingForm({ user }: { user: User }) {
               : <span><ShopIcon name="photo" />{failedPhoto ? "写真を読み込めません" : "写真を選ぶ／ここにドロップ"}</span>}
           </button>
           <small>商品写真は任意です。JPEG・PNG・WebP、1枚5 MiBまで。</small>
-          {(selected || photo) && !locked && <button type="button" onClick={() => {
+          {(selected || photo) && !locked && <button type="button" disabled={generating} onClick={() => {
+            setDraft(""); setDraftError("");
             setSelected(null); setPhoto(""); setPreview(""); setFailedPhoto(""); setPhotoError("");
           }}>写真を外す</button>}
           {!selected && <details><summary>画像URLを使う</summary>
@@ -202,7 +222,7 @@ export default function ListingForm({ user }: { user: User }) {
           <details className="draft-tools">
             <summary>AIで説明文の下書きを作る</summary>
             <label>
-              特徴メモ
+              特徴メモ{selected ? "（任意）" : ""}
               <textarea rows={2} maxLength={1000} value={details} readOnly={generating}
                 onChange={(e) => {
                   setDetails(e.target.value);
@@ -211,8 +231,8 @@ export default function ListingForm({ user }: { user: User }) {
                 }}
               />
             </label>
-            <button type="button" disabled={generating || busy || !title.trim() || !details.trim()} onClick={generateDraft}>
-              {generating ? "生成中…" : "下書きを生成"}
+            <button type="button" disabled={generating || busy || !title.trim() || (!selected && !details.trim())} onClick={generateDraft}>
+              {generating ? "生成中…" : selected ? "写真から説明文を作る" : "下書きを生成"}
             </button>
             {draftError && <p role="alert">{draftError}</p>}
             {draft && (
