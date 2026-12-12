@@ -36,6 +36,8 @@ function Marketplace({ user }: { user: User | null }) {
   }, []);
   const id = /^item\/(\d+)$/.exec(route)?.[1];
   const threadId = /^dm\/(\d+)$/.exec(route)?.[1];
+  const inquiryItem = /^dm\/item\/(\d+)$/.exec(route)?.[1];
+  const inDM = route === "dm" || !!threadId || !!inquiryItem;
   async function checkSample() {
     try {
       const base =
@@ -60,7 +62,7 @@ function Marketplace({ user }: { user: User | null }) {
      </svg> のきさき
           </a>
           <nav aria-label="メインメニュー">
-            <a href="#items" aria-current={!id && !threadId && route !== "sell" && route !== "dm" ? "page" : undefined}>商品一覧</a><a href="#dm" aria-current={route === "dm" || !!threadId ? "page" : undefined}>DM一覧</a>
+            <a href="#items" aria-current={!id && !inDM && route !== "sell" ? "page" : undefined}>商品一覧</a><a href="#dm" aria-current={inDM ? "page" : undefined}>DM一覧</a>
             <a href="#sell" aria-current={route === "sell" ? "page" : undefined}>出品</a>
             <button className="account-icon" onClick={openAccount} aria-label="アカウント" title="アカウント" aria-haspopup="dialog">
               <ShopIcon name="user" />
@@ -78,8 +80,9 @@ function Marketplace({ user }: { user: User | null }) {
         </details>
       </dialog>
       <main className="shop-main">
-      {route === "dm" || threadId ? (
+      {inDM ? (
         user && profileId ? (
+          inquiryItem ? <Product key={"dm-item-" + inquiryItem} id={inquiryItem} user={user} profileId={profileId} openAccount={openAccount} inquiry /> :
           <Inbox key={user.uid} user={user} mailbox={{ viewer: profileId, activeId: threadId }} />
         ) : (
           <AccountGate page="DM" user={user} open={openAccount} />

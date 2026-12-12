@@ -34,7 +34,7 @@
   display: block;
   margin: 0.45rem 0;
 }
-.market input:not([type="checkbox"]),
+.market input:not([type="checkbox"], [hidden]),
 .market textarea {
   display: block;
   width: min(100%, 32rem);

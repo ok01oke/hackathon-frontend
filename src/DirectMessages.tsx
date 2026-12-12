@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import ShopIcon from "./ShopIcon";
-import { market, MarketError, message } from "./lib/market";
+import { market, MarketError, message, type Detail } from "./lib/market";
 
 type ChatMessage = {
   id: string;
@@ -52,7 +52,7 @@ function usePolling(enabled: boolean, refresh: (signal: AbortSignal) => Promise<
   }, [enabled, version]);
 }
 
-export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; mailbox?: { viewer: string; activeId?: string } }) {
+export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; mailbox?: { viewer: string; activeId?: string; inquiry?: Detail } }) {
   const [rows, setRows] = useState<Conversation[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -79,7 +79,8 @@ export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; 
       if (!signal.aborted) setLoading(false);
     }
   }, version);
-  const selected = rows.find((row) => row.id === mailbox?.activeId);
+  const inquiry = mailbox?.inquiry;
+  const selected = rows.find((row) => inquiry ? row.item.id === inquiry.id : row.id === mailbox?.activeId);
   const list = (
     <section className="inbox-page">
       <div className="page-actions"><h2>{itemId ? "この商品への問い合わせ" : "DM一覧"}</h2>
@@ -90,7 +91,7 @@ export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; 
       <ul className="conversation-list">
         {rows.map((c) => (
           <li key={c.id}>
-            <a href={"#dm/" + c.id} aria-current={c.id === mailbox?.activeId ? "page" : undefined}>
+            <a href={"#dm/" + c.id} aria-current={c.id === selected?.id ? "page" : undefined}>
               <span className="person-icon"><ShopIcon name="user" /></span>
               <div className="conversation-summary">
                 <strong>{c.counterpart.display_name}</strong>
@@ -113,7 +114,11 @@ export function Inbox({ user, itemId, mailbox }: { user: User; itemId?: string; 
   return (
     <div className="mailbox">
       {list}
-      {mailbox.activeId ? (
+      {inquiry ? (
+        <Thread key={"item-" + inquiry.id} user={user} viewer={mailbox.viewer}
+          target={{ item: inquiry.id, available: inquiry.viewer_status === "available" }}
+          context={{ item: inquiry, counterpart: inquiry.seller }} onSent={refreshList} />
+      ) : mailbox.activeId ? (
         <Thread key={mailbox.activeId} user={user} viewer={mailbox.viewer}
           target={{ conversation: mailbox.activeId }} context={selected}
           onSent={refreshList} />
@@ -137,10 +142,9 @@ export function Thread({
   user: User;
   viewer: string;
   target: Target;
-  context?: Conversation;
+  context?: Pick<Conversation, "item" | "counterpart">;
   onSent?: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const initialId = "conversation" in target ? target.conversation : null;
   const itemId = "item" in target ? target.item : undefined;
   const available = "item" in target && target.available;
@@ -162,7 +166,7 @@ export function Thread({
   useEffect(() => {
     const pane = history.current;
     if (pane && followLatest.current) pane.scrollTop = pane.scrollHeight;
-  }, [latest, expanded]);
+  }, [latest]);
   const lifetime = useRef<AbortSignal | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -194,7 +198,7 @@ export function Thread({
       controller.abort();
     };
   }, [user, itemId, initialId, refresh]);
-  usePolling(ready && !busy && (!itemId || expanded), async (signal) => {
+  usePolling(ready && !busy, async (signal) => {
     try {
       const actual = id ?? (await inbox(user, itemId, 0, signal)).conversations[0]?.id;
       if (actual) {
@@ -297,17 +301,10 @@ export function Thread({
     }
   }
   const sendLabel = busy ? "処理中…" : uncertain ? "再送する" : "メッセージを送信";
-  if (itemId && !available && !id && ready && !draft && !error)
-    return <p>販売終了のため、新しい質問は送れません</p>;
   return (
-    <>
-      {itemId && <button className="ask" aria-expanded={expanded} aria-controls="item-chat" onClick={() => setExpanded(!expanded)}>
-        <ShopIcon name="chat" />{id ? "会話を開く" : available ? "出品者に質問する" : "問い合わせ履歴を確認"}
-      </button>}
-      <section className="thread" id={itemId ? "item-chat" : undefined} hidden={!!itemId && !expanded && !error}>
-      {itemId && <div className="thread-nav"><a href="#dm">‹ DM一覧へ</a></div>}
+    <section className="thread">
       <div className="page-actions">
-        <div><h2>{itemId ? "出品者への問い合わせ" : context?.counterpart.display_name ?? "会話"}</h2>
+        <div><h2>{context?.counterpart.display_name ?? "会話"}{itemId && " さんとのDM"}</h2>
           {context && <a className="chat-item" href={"#item/" + context.item.id}><ShopIcon name="box" />{context.item.title}</a>}</div>
 
       </div>
@@ -329,7 +326,7 @@ export function Thread({
         </button>
       )}
       {!ready && !error && <p>履歴を読み込み中…</p>}
-      {ready && !rows.length && <p>会話はまだありません。</p>}
+      {ready && !rows.length && <p>{itemId && !available ? "販売終了のため、新しいDMは送れません。" : itemId ? "このメッセージは出品者にだけ届きます。" : "会話はまだありません。"}</p>}
       <ol className="chat-log">
         {rows.map((m) => (
           <li key={m.id} className={m.sender_id === viewer ? "outgoing" : "incoming"}>
@@ -362,6 +359,5 @@ export function Thread({
         </form>
       )}
     </section>
-    </>
   );
 }
